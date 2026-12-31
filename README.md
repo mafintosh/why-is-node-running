@@ -90,6 +90,27 @@ example.js:7  - server.listen(0)
 example.js:11 - startServer()
 ```
 
+### Inspect active resources in a test
+
+Use `getActiveResources()` to take a snapshot without printing a report.
+For example, compare async IDs before and after a test to find new timers.
+
+```js
+import { getActiveResources } from 'why-is-node-running'
+
+const before = new Set(getActiveResources().map(handle => handle.asyncId))
+// Run the test and its cleanup here.
+const timers = getActiveResources().filter(handle =>
+  handle.type === 'Timeout' && !before.has(handle.asyncId)
+)
+```
+
+Each entry has an `asyncId`, a `type`, and a `stacks` array of
+`{ fileName, lineNumber }` objects. The array is empty when there are no
+application frames. Snapshots omit unreferenced handles and contain no live
+resource references. Take snapshots before calling `whyIsNodeRunning()`,
+which stops tracking to print its report.
+
 ## Usage (as a CLI)
 
 You can run `why-is-node-running` as a standalone if you don't want to include it inside your code (recommended when you are not actively debugging). Sending `SIGUSR1`/`SIGINFO` signal to the process will produce the log. (`Ctrl + T` on macOS and BSD systems)
