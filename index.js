@@ -32,19 +32,30 @@ const hook = createHook({
 
 hook.enable()
 
+export function getActiveResources () {
+  const active = []
+
+  for (const [asyncId, { type, resourceRef, stacks }] of Array.from(asyncResources)) {
+    const resource = resourceRef.deref()
+    if (resource === undefined || !(resource.hasRef?.() ?? true)) continue
+
+    // Keep the tracked resource and its captured frames private. Callers may
+    // retain or edit their snapshots while the hook continues to run.
+    const frames = []
+    for (const { fileName, lineNumber } of stacks) {
+      if (fileName === null || fileName.startsWith('node:')) continue
+      frames.push({ fileName, lineNumber })
+    }
+    active.push({ asyncId, type, stacks: frames })
+  }
+
+  return active
+}
+
 export default function whyIsNodeRunning (logger = console) {
   hook.disable()
 
-  const activeAsyncResources = Array.from(asyncResources.values())
-    .filter(({ resourceRef }) => {
-      const resource = resourceRef.deref()
-
-      if (resource === undefined) {
-        return false
-      }
-  
-      return resource.hasRef?.() ?? true
-    })
+  const activeAsyncResources = getActiveResources()
 
   logger.error(`There are ${activeAsyncResources.length} handle(s) keeping the process running.`)
 
@@ -53,14 +64,9 @@ export default function whyIsNodeRunning (logger = console) {
   }
 }
 
-function printStacks (asyncResource, logger) {
-  const stacks = asyncResource.stacks.filter((stack) => {
-    const fileName = stack.fileName
-    return fileName !== null && !fileName.startsWith('node:')
-  })
-
+function printStacks ({ type, stacks }, logger) {
   logger.error('')
-  logger.error(`# ${asyncResource.type}`)
+  logger.error(`# ${type}`)
 
   if (!stacks[0]) {
     logger.error('(unknown stack trace)')
